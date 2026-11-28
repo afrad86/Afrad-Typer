@@ -281,67 +281,50 @@ function stageMix(s, t) {
   const p = t < 60 ? 0 : t < 80 ? 3 : t < 95 ? 5 : 8;
   return { caps: p, punct: p };
 }
-// Your counted lessons. The first `size` lessons all count. After that a new pass cancels your oldest earlier miss
-// (the pool stays the same size) and a new miss is simply added (the pool grows by one).
-function stagePool(outs, size) {
-  const p = [];
-  for (const o of outs) {
-    if (p.length >= size && o) { const i = p.indexOf(false); if (i >= 0) p.splice(i, 1); }
-    p.push(o);
-  }
-  return p;
+const FALLBACK_PASSES = 40;   // route 2: this many passed lessons in total (not in a row)
+// A stage clears if at least 90% of your first `size` lessons passed (route 1), or if you have
+// FALLBACK_PASSES passed lessons in total (route 2).
+function stageIsCleared(outs, size) {
+  const need = Math.ceil(size * 0.9);
+  if (outs.length >= size && outs.slice(0, size).filter(Boolean).length >= need) return true;
+  return outs.filter(Boolean).length >= FALLBACK_PASSES;
 }
 function stageReport(t) {
   const s = S_(), recs = data.history.filter(r => r.stage === t && isCounted(r));
   const L = s.stageMinLessons, outs = recs.map(r => !!r.passed);
-  const win = stagePool(outs, L);
-  const passed = win.filter(Boolean).length;
-  const need = Math.ceil(Math.max(win.length, L) * 0.9);
-  const ok = win.length >= L && passed >= need;
+  const passed = outs.slice(0, L).filter(Boolean).length;
+  const need = Math.ceil(L * 0.9);
+  const totalPassed = outs.filter(Boolean).length;
+  const ok = stageIsCleared(outs, L);
   let route = '';
   if (!ok) {
-    for (let k = 1; k <= outs.length + L * 2; k++) {
-      const w = stagePool(outs.concat(Array(k).fill(true)), L);
-      if (w.length >= L && w.filter(Boolean).length >= Math.ceil(w.length * 0.9)) {
-        route = ' ' + (win.length - passed) + ' of your ' + win.length + ' counted lessons are misses. Fastest way to clear: pass the next ' + k + ' lesson' + (k === 1 ? '' : 's') + '. Each new pass removes one earlier miss. They do not have to be in a row; a new miss is simply added.';
+    for (let k = 1; k <= FALLBACK_PASSES + L; k++) {
+      if (stageIsCleared(outs.concat(Array(k).fill(true)), L)) {
+        route = ' Fastest way to clear: pass the next ' + k + ' lesson' + (k === 1 ? '' : 's') + '. They do not have to be in a row.';
         break;
       }
     }
   }
+  const first = recs.length < L ? 'Route 1 needs your first ' + L + ' lessons (' + recs.length + ' done so far)' : 'Route 1: ' + passed + ' of your first ' + L + ' lessons passed (needed ' + need + ')';
   return {
-    attempts: recs.length, window: win.length, passed, need, target: t,
+    attempts: recs.length, window: Math.min(recs.length, L), passed, totalPassed, need, target: t,
     cleared: ok,
-    text: 'Stage ' + t + ' WPM: ' + recs.length + ' lessons finished. Among your ' + win.length + ' counted lessons, ' + passed + ' passed (you need ' + need + ' of ' + Math.max(win.length, L) + '). Each lesson is ' + s.stageMinWords + ' words at ' + t + '+ WPM with ' + stageAccuracy(t) + '%+ accuracy.' + route
+    text: 'Stage ' + t + ' WPM: ' + recs.length + ' lessons finished. ' + first + '. Route 2: ' + FALLBACK_PASSES + ' passed lessons in total (' + totalPassed + ' so far). Each lesson is ' + s.stageMinWords + ' words at ' + t + '+ WPM with ' + stageAccuracy(t) + '%+ accuracy.' + route
   };
 }
 function nextStage(t) { return TARGETS.find(x => x > t); }
 function prevStage(t) { return TARGETS.filter(x => x < t).pop() || 0; }
 // True once any advanced-stage lesson has been done: from then on the starting stage is locked.
 function stageStarted(d) { return (d || data).history.some(r => r.stage && isCounted(r)); }
-// True if, at some point while these lessons were typed (oldest first), the stage was clear.
-function stageEverCleared(outs, size) {
-  const p = [];
-  for (const o of outs) {
-    if (p.length >= size && o) { const i = p.indexOf(false); if (i >= 0) p.splice(i, 1); }
-    p.push(o);
-    if (p.length >= size && p.filter(Boolean).length >= Math.ceil(p.length * 0.9)) return true;
-  }
-  return false;
-}
-// Stage progress is derived from your lessons: you start at the first stage you practised and each stage counts as
-// cleared only if your own lessons at it met the rule, in order. Returns true if anything changed.
+// Stage progress follows the stages you have practised: every stage below the highest one counts as cleared and the
+// highest one counts only if its lessons met the rule. Old lessons are never re-judged by newer rules. Returns true if changed.
 function repairStages(d) {
   const by = {};
   d.history.forEach(r => { if (r.stage && isCounted(r)) (by[r.stage] = by[r.stage] || []).push(!!r.passed); });
   const ts = Object.keys(by).map(Number);
   if (!ts.length) return false;
-  const L = d.settings.stageMinLessons || 30, start = Math.min.apply(null, ts);
-  let cleared = prevStage(start);
-  for (const t of TARGETS) {
-    if (t < start) continue;
-    if (!by[t] || !stageEverCleared(by[t], L)) break;
-    cleared = t;
-  }
+  const L = d.settings.stageMinLessons || 30, hi = Math.max.apply(null, ts);
+  const cleared = stageIsCleared(by[hi], L) ? hi : prevStage(hi);
   let ch = false;
   if (d.settings.stageCleared !== cleared) { d.settings.stageCleared = cleared; ch = true; }
   const frontier = nextStage(cleared) || cleared;

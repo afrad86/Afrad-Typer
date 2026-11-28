@@ -242,11 +242,13 @@ struct StoreData: Codable {
 
 /// The strict stage ladder: steps of 5 WPM up to 80, then steps of 3 up to 110.
 /// Each stage lesson is 100 words by default (50, 100 or 200). To unlock the next stage you must finish at least
-/// 30 lessons at the stage, and at least 90% of your counted lessons must reach the stage speed (a miss stays counted until a later pass cancels it: each new pass cancels one earlier miss, and a new miss is simply added) with
+/// 30 lessons at the stage, and at least 90% of your first 30 lessons at the stage must reach the stage speed (or, failing that, 40 passed lessons in total) with
 /// the required accuracy (97% up to 85 WPM, 96% from 86 WPM by default). It can take as many days as you need.
 enum StageRules {
     static let targets: [Int] = [45, 50, 55, 60, 65, 70, 75, 80, 83, 86, 89, 92, 95, 98, 101, 104, 107, 110]
     static let passFraction: Double = 0.9
+    /// A second way to clear a stage: this many passed lessons in total (not in a row).
+    static let fallbackPasses = 40
 
     static func next(after c: Int) -> Int? { targets.first { $0 > c } }
     static func previous(of t: Int) -> Int { targets.last { $0 < t } ?? 40 }
@@ -254,56 +256,43 @@ enum StageRules {
 
 struct StageDayReport {
     var attempts: Int      // stage lessons finished at this stage, ever
-    var window: Int        // latest lessons considered (up to the minimum lesson count)
-    var passed: Int        // of those, how many reached the speed and accuracy
+    var window: Int        // how many of your first lessons count towards route 1 (up to the minimum lesson count)
+    var passed: Int        // passes among those first lessons
     var minLessons: Int
     var wordsPerLesson: Int
     var target: Int
     var accuracy: Double
     var outcomes: [Bool] = []   // every lesson at this stage, oldest first: true = passed
 
-    var needPassed: Int { Int((Double(max(window, minLessons)) * StageRules.passFraction).rounded(.up)) }
-    var cleared: Bool { window >= minLessons && passed >= needPassed }
+    /// Route 1: passes needed among your first `minLessons` lessons (90%).
+    var needPassed: Int { Int((Double(minLessons) * StageRules.passFraction).rounded(.up)) }
+    var totalPassed: Int { outcomes.filter { $0 }.count }
+    var cleared: Bool { StageDayReport.isCleared(outcomes, size: minLessons) }
 
-    /// Your counted lessons. The first `size` lessons all count. After that a new pass cancels your oldest earlier miss
-    /// (so the pool stays the same size), and a new miss is simply added (so the pool grows by one).
-    static func pool(_ outcomes: [Bool], size: Int) -> [Bool] {
-        var p: [Bool] = []
-        for o in outcomes {
-            if p.count >= size, o, let i = p.firstIndex(of: false) { p.remove(at: i) }
-            p.append(o)
-        }
-        return p
-    }
-
-    /// True if, at some point while these lessons were typed (oldest first), the stage was clear.
-    static func everCleared(_ outcomes: [Bool], size: Int) -> Bool {
-        var p: [Bool] = []
-        for o in outcomes {
-            if p.count >= size, o, let i = p.firstIndex(of: false) { p.remove(at: i) }
-            p.append(o)
-            if p.count >= size && p.filter({ $0 }).count >= Int((Double(p.count) * StageRules.passFraction).rounded(.up)) { return true }
-        }
-        return false
+    /// A stage clears if at least 90% of your first `size` lessons passed, or if you have
+    /// `StageRules.fallbackPasses` passed lessons in total (not in a row).
+    static func isCleared(_ outcomes: [Bool], size: Int) -> Bool {
+        let need = Int((Double(size) * StageRules.passFraction).rounded(.up))
+        if outcomes.count >= size && outcomes.prefix(size).filter({ $0 }).count >= need { return true }
+        return outcomes.filter({ $0 }).count >= StageRules.fallbackPasses
     }
 
     /// The fewest further lessons that would clear the stage, if every one of them passes (nil if it cannot be worked out).
     var fastestRoute: Int? {
-        for k in 0...(outcomes.count + max(minLessons, 1) * 2) {
-            let p = StageDayReport.pool(outcomes + Array(repeating: true, count: k), size: minLessons)
-            if p.count >= minLessons && p.filter({ $0 }).count >= Int((Double(p.count) * StageRules.passFraction).rounded(.up)) { return k }
+        for k in 0...(StageRules.fallbackPasses + minLessons) {
+            if StageDayReport.isCleared(outcomes + Array(repeating: true, count: k), size: minLessons) { return k }
         }
         return nil
     }
 
     var text: String {
-        return "Stage \(target) WPM: \(attempts) lessons finished. Among your \(window) counted lessons, \(passed) passed (you need \(needPassed) of \(max(window, minLessons))). Each lesson is \(wordsPerLesson) words at \(target)+ WPM with \(Int(accuracy))%+ accuracy." + route
+        let first = attempts < minLessons ? "Route 1 needs your first \(minLessons) lessons (\(attempts) done so far)" : "Route 1: \(passed) of your first \(minLessons) lessons passed (needed \(needPassed))"
+        return "Stage \(target) WPM: \(attempts) lessons finished. \(first). Route 2: \(StageRules.fallbackPasses) passed lessons in total (\(totalPassed) so far). Each lesson is \(wordsPerLesson) words at \(target)+ WPM with \(Int(accuracy))%+ accuracy." + route
     }
 
     private var route: String {
         guard !cleared, let k = fastestRoute, k > 0 else { return "" }
-        let missed = window - passed
-        return " \(missed) of your \(window) counted lessons are misses. Fastest way to clear: pass the next \(k) lesson\(k == 1 ? "" : "s"). Each new pass removes one earlier miss. They do not have to be in a row; a new miss is simply added."
+        return " Fastest way to clear: pass the next \(k) lesson\(k == 1 ? "" : "s"). They do not have to be in a row."
     }
 }
 

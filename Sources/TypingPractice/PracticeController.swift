@@ -778,10 +778,10 @@ final class PracticeController: ObservableObject {
             unlockMessage = "You cleared the \(t) WPM stage, the last one. You have completed every stage!"
             return "Stage \(t) cleared. You have completed every stage! " + rep.text
         }
-        let more = max(0, rep.minLessons - rep.window)
+        let more = max(0, rep.minLessons - rep.attempts)
         var tail = ""
         if more > 0 { tail = " At least \(more) more lesson(s) needed." }
-        else { tail = " Keep going: you need \(rep.needPassed) passes among \(max(rep.window, rep.minLessons)) counted lessons; each new pass cancels one earlier miss." }
+        else { tail = " Keep going: your first \(rep.minLessons) lessons are done, so now you need \(StageRules.fallbackPasses) passed lessons in total (\(rep.totalPassed) so far)." }
         return reasons + " Not unlocked yet." + tail + " " + rep.text
     }
 

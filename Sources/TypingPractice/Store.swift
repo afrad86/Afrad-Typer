@@ -296,40 +296,38 @@ final class Store: ObservableObject {
         data.history.contains { $0.mode == PracticeMode.stages.rawValue && $0.detail.hasPrefix("Stage ") }
     }
 
-    /// Stage progress is derived from your lessons: you start at the first stage you practised, and each stage counts as
-    /// cleared only if your own lessons at it met the rule, in order. This undoes any stage that was marked cleared without passing.
+    /// Stage progress follows the stages you have actually practised: every stage below the highest one you practised
+    /// counts as cleared (you could only get there through the ladder), and the highest one counts only if its lessons
+    /// met the rule. Old lessons are never re-judged by newer rules.
     func repairStages() {
         var byStage: [Int: [Bool]] = [:]
         for r in data.history where r.mode == PracticeMode.stages.rawValue && r.detail.hasPrefix("Stage ") {
             let parts = r.detail.split(separator: " ")
             guard parts.count > 1, let t = Int(parts[1]) else { continue }
-            // Use the pass or miss that was recorded when the lesson was typed; only fall back to today's thresholds if there is none.
-            let passed: Bool
-            if r.detail.contains("· passed") { passed = true }
-            else if r.detail.contains("· missed") { passed = false }
-            else { passed = r.wpm >= Double(t) && r.accuracy >= data.settings.stageAccuracy(for: t) }
-            byStage[t, default: []].append(passed)
+            byStage[t, default: []].append(stagePassed(r, target: t))
         }
-        guard let start = byStage.keys.min() else { return }
-        var cleared = StageRules.previous(of: start)
-        for t in StageRules.targets where t >= start {
-            guard let outs = byStage[t], StageDayReport.everCleared(outs, size: max(1, data.settings.stageMinLessons)) else { break }
-            cleared = t
-        }
+        guard let hi = byStage.keys.max() else { return }
+        let cleared = StageDayReport.isCleared(byStage[hi] ?? [], size: max(1, data.settings.stageMinLessons)) ? hi : StageRules.previous(of: hi)
         let frontier = StageRules.next(after: cleared) ?? (StageRules.targets.last ?? 110)
         if data.settings.stageCleared != cleared { data.settings.stageCleared = cleared }
         if data.settings.stageSelected > frontier { data.settings.stageSelected = frontier }
     }
 
     /// Only lessons done inside the Stages track count. Your latest N lessons at this stage are judged.
+    /// Whether a stage lesson passed: the result recorded when it was typed, or today's thresholds if none was recorded.
+    private func stagePassed(_ r: SessionRecord, target t: Int) -> Bool {
+        if r.detail.contains("· passed") { return true }
+        if r.detail.contains("· missed") { return false }
+        return r.wpm >= Double(t) && r.accuracy >= data.settings.stageAccuracy(for: t)
+    }
+
     func stageDayReport(target: Int) -> StageDayReport {
         let prefix = "Stage \(target) WPM"
         let acc = data.settings.stageAccuracy(for: target)
         let runs = data.history.filter { $0.mode == PracticeMode.stages.rawValue && $0.detail.hasPrefix(prefix) }
         let minL = max(1, data.settings.stageMinLessons)
-        let outs = runs.map { $0.wpm >= Double(target) && $0.accuracy >= acc }
-        let pool = StageDayReport.pool(outs, size: minL)
-        return StageDayReport(attempts: runs.count, window: pool.count, passed: pool.filter { $0 }.count,
+        let outs = runs.map { stagePassed($0, target: target) }
+        return StageDayReport(attempts: runs.count, window: min(outs.count, minL), passed: outs.prefix(minL).filter { $0 }.count,
                               minLessons: minL, wordsPerLesson: max(10, data.settings.stageMinWords), target: target, accuracy: acc,
                               outcomes: outs)
     }
