@@ -303,7 +303,12 @@ final class Store: ObservableObject {
         for r in data.history where r.mode == PracticeMode.stages.rawValue && r.detail.hasPrefix("Stage ") {
             let parts = r.detail.split(separator: " ")
             guard parts.count > 1, let t = Int(parts[1]) else { continue }
-            byStage[t, default: []].append(r.wpm >= Double(t) && r.accuracy >= data.settings.stageAccuracy(for: t))
+            // Use the pass or miss that was recorded when the lesson was typed; only fall back to today's thresholds if there is none.
+            let passed: Bool
+            if r.detail.contains("· passed") { passed = true }
+            else if r.detail.contains("· missed") { passed = false }
+            else { passed = r.wpm >= Double(t) && r.accuracy >= data.settings.stageAccuracy(for: t) }
+            byStage[t, default: []].append(passed)
         }
         guard let start = byStage.keys.min() else { return }
         var cleared = StageRules.previous(of: start)
