@@ -39,6 +39,7 @@ function openUser(name) {
   const d = loadJSON('data.' + name, null) || {};
   data = { settings: Object.assign({}, DEF, d.settings || {}), history: d.history || [], passages: d.passages || [], resetAt: d.resetAt || 0 };
   data.settings.lessonByKey = data.settings.lessonByKey || {};
+  repairStages(data);
   if (![200, 500, 1000, 2000, 3000].includes(data.settings.wordPool)) data.settings.wordPool = data.settings.wordPool > 2000 ? 3000 : 1000;
   if (![15, 30, 60, 120, 180].includes(data.settings.timedSeconds)) data.settings.timedSeconds = 60;
   if (!profiles.includes(name)) { profiles.push(name); saveJSON('profiles', profiles); }
@@ -76,8 +77,7 @@ function mergeInto(target, d) {
   const ids = new Set(target.passages.map(p => p.id));
   (d.passages || []).forEach(p => { if (!ids.has(p.id)) { target.passages.push(p); changed = true; } });
   const st = d.settings || {}, ts = target.settings;
-  if ((st.stageCleared || 0) > (ts.stageCleared || 0)) { ts.stageCleared = st.stageCleared; changed = true; }
-  if ((st.stageSelected || 0) > ts.stageSelected && st.stageSelected <= (nextStage(ts.stageCleared) || ts.stageCleared)) { ts.stageSelected = st.stageSelected; changed = true; }
+  if (repairStages(target)) changed = true;
   return changed;
 }
 function exportPayload() { return { app: 'Afrad Typer', user, data, avatar: loadJSON('avatar.' + user, null) }; }
@@ -315,6 +315,39 @@ function stageReport(t) {
   };
 }
 function nextStage(t) { return TARGETS.find(x => x > t); }
+function prevStage(t) { return TARGETS.filter(x => x < t).pop() || 0; }
+// True once any advanced-stage lesson has been done: from then on the starting stage is locked.
+function stageStarted(d) { return (d || data).history.some(r => r.stage && isCounted(r)); }
+// True if, at some point while these lessons were typed (oldest first), the stage was clear.
+function stageEverCleared(outs, size) {
+  const p = [];
+  for (const o of outs) {
+    if (p.length >= size && o) { const i = p.indexOf(false); if (i >= 0) p.splice(i, 1); }
+    p.push(o);
+    if (p.length >= size && p.filter(Boolean).length >= Math.ceil(p.length * 0.9)) return true;
+  }
+  return false;
+}
+// Stage progress is derived from your lessons: you start at the first stage you practised and each stage counts as
+// cleared only if your own lessons at it met the rule, in order. Returns true if anything changed.
+function repairStages(d) {
+  const by = {};
+  d.history.forEach(r => { if (r.stage && isCounted(r)) (by[r.stage] = by[r.stage] || []).push(!!r.passed); });
+  const ts = Object.keys(by).map(Number);
+  if (!ts.length) return false;
+  const L = d.settings.stageMinLessons || 30, start = Math.min.apply(null, ts);
+  let cleared = prevStage(start);
+  for (const t of TARGETS) {
+    if (t < start) continue;
+    if (!by[t] || !stageEverCleared(by[t], L)) break;
+    cleared = t;
+  }
+  let ch = false;
+  if (d.settings.stageCleared !== cleared) { d.settings.stageCleared = cleared; ch = true; }
+  const frontier = nextStage(cleared) || cleared;
+  if (d.settings.stageSelected > frontier) { d.settings.stageSelected = frontier; ch = true; }
+  return ch;
+}
 
 /* ---------- passages ---------- */
 function allPassages() {

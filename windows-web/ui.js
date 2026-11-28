@@ -585,7 +585,10 @@ function advancedPanelHtml(s) {
   const cur = TARGETS.includes(s.stageSelected) ? s.stageSelected : 45;
   const mix = stageMix(s, cur);
   let h = '<div class="panel"><h4>Advanced stage ladder</h4><p class="muted">Each lesson is ' + s.stageMinWords + ' words. Clear a stage when at least 90% of your ' + s.stageMinLessons + ' counted lessons reach the stage speed with accuracy ' + 97 + '% (up to 85 WPM) or ' + 96 + '% (from 86 WPM). A miss stays counted until a later pass cancels it: each new pass cancels one earlier miss, and a new miss is simply added. Only lessons typed here count. The first lesson each day is a slow warm-up that does not count.</p>';
-  h += '<div class="grid"><div>My current stage <select data-input="stageSelected" data-num="1">' + TARGETS.map(t => '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + t + ' WPM' + (t <= s.stageCleared ? ' ✓' : '') + '</option>').join('') + '</select></div>' +
+  const started = stageStarted(), frontier = nextStage(s.stageCleared || 0) || s.stageCleared;
+  h += '<div class="grid">' + (started
+    ? '<div class="muted">Your stage: ' + cur + ' WPM. Stages are cleared in order, only by passing them. They cannot be changed or skipped.</div>'
+    : '<div>Starting stage <select data-input="stageSelected" data-num="1">' + TARGETS.map(t => '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + t + ' WPM</option>').join('') + '</select> <span class="muted">Choose where you start. You can choose only once: after your first stage lesson it is locked.</span></div>') +
     '<div>Lessons needed <input type="number" class="num" data-input="stageMinLessons" min="5" max="100" value="' + s.stageMinLessons + '"></div>' +
     '<div>Lesson length ' + chips('stageMinWords', [50, 100, 200], s.stageMinWords, true, v => v + ' words') + '</div>' +
     '<div>' + toggle('stageAutoMix', s.stageAutoMix, 'Capitals & punctuation ramp up automatically (now ' + mix.caps + '% / ' + mix.punct + '%)') + '</div>' +
@@ -593,7 +596,8 @@ function advancedPanelHtml(s) {
     '<div>' + toggle('warmupEnabled', s.warmupEnabled, 'Daily slow warm-up') + '</div></div>';
   h += '<div class="ladder">' + TARGETS.map(t => {
     const r = stageReport(t), done = t <= s.stageCleared, here = t === cur;
-    return '<button class="step' + (done ? ' done' : '') + (here ? ' here' : '') + '" data-set="stageSelected" data-val="' + t + '" data-num="1" title="' + esc(r.text) + '"><b>' + t + '</b><small>' + (done ? 'cleared' : r.passed + '/' + s.stageMinLessons) + '</small></button>';
+    const open = started ? t <= frontier : true;
+    return '<button class="step' + (done ? ' done' : '') + (here ? ' here' : '') + (open ? '' : ' locked') + '"' + (open ? ' data-set="stageSelected" data-val="' + t + '" data-num="1"' : ' disabled') + ' title="' + esc(r.text) + '"><b>' + t + '</b><small>' + (done ? 'cleared' : r.passed + '/' + s.stageMinLessons) + '</small></button>';
   }).join('') + '</div></div>';
   return h;
 }
@@ -736,7 +740,12 @@ function renderLibrary(p) {
 
 /* ---------- events ---------- */
 function applyInput(key, val) {
-  const s = S_(); s[key] = val; save();
+  const s = S_();
+  if (key === 'stageSelected') {
+    if (stageStarted()) { if (val > (nextStage(s.stageCleared || 0) || s.stageCleared)) return; }
+    else s.stageCleared = prevStage(val);   // the one-time choice of starting stage
+  }
+  s[key] = val; save();
   const content = ['mode', 'source', 'scope', 'generator', 'itemsPerLesson', 'repetition', 'mixedOrder', 'autoFocus', 'customWords', 'capitalPercent', 'punctuationPercent', 'timedSeconds', 'wordPool', 'wordCount', 'stageSelected', 'stageMinLessons', 'stageMinWords', 'stageAutoMix', 'stageCapitals', 'stagePunctuation', 'warmupEnabled', 'selectedPassage', 'paceWPM'];
   if (content.includes(key)) newSession(); else renderAll();
 }

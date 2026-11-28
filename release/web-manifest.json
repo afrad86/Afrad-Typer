@@ -1,14 +1,14 @@
 {
- "version": "1.8.7",
+ "version": "1.8.8",
  "shell": "1.8.0",
  "base": "https://raw.githubusercontent.com/afrad86/Afrad-Typer/main/windows-web/",
  "files": {
   "index.html": "bd826237bda1df6e3fc6bfcfade2519877c56e3f188221e83558a7ad24ee29c2",
-  "style.css": "d3e983edcfc75cdeca0cf15799fd9110d3a00fe33e548865b447224448af981d",
+  "style.css": "8688468744bdea8f4686c02df09fa1032d012d98064dc0fde8be2b9a5cadf095",
   "data.js": "ad799a9c398c31c3506f173134f970c60f4d333b5d30eff0546ac7e92806f615",
   "books.js": "cd64e78a47236826711f536b993e019d532a36979acf05d28e2a9bc7aeeb41fb",
-  "core.js": "cf6945ee775f31c5199b03221441d0bd4918f720e3cd058960bbba15d06957ff",
-  "ui.js": "f1199b0f6a87db8592b66e0bda6be42a229c039cfffbeec68e614ac55e8ea711",
+  "core.js": "7334a64d3250197b3209c8eef7c3830ecb5644c36c9d9ec5cd6a186e80aa7d33",
+  "ui.js": "28c29d5e969852ce29da549c01b1007f8955ded72c67f6f27819c9595e6acf92",
   "desktop.js": "70f883728a0b9d2aaeea86e8b4f3f4108795a3235690fb9e1acfbafd0a80fc0f",
   "logo-96.png": "725667eda5e5e42c8e9229699a345def99c04ddb01a4345c7d8cf23d40d6d2e6",
   "logo-256.png": "8e9734fea463d96912c5e4b8ffeb24d462eb1d8c06b40a740f6448a719542ed9",

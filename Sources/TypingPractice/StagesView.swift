@@ -29,22 +29,28 @@ struct StagesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Color.secondary.opacity(0.08)))
 
-                HStack(spacing: 12) {
-                    Picker("My current stage", selection: Binding<Int>(
-                        get: { settings.stageSelected },
-                        set: { t in
-                            store.data.settings.stageCleared = StageRules.previous(of: t)
-                            store.data.settings.stageSelected = t
-                        }
-                    )) {
-                        ForEach(StageRules.targets, id: \.self) { t in
-                            Text("\(t) WPM").tag(t)
-                        }
-                    }
-                    .frame(width: 240)
-                    Text("Already faster than the early stages? Pick the stage you want to start from. Earlier stages count as cleared.")
+                if store.stageStarted {
+                    Text("Your stage: \(settings.stageSelected) WPM. Stages are cleared in order, only by passing them. They cannot be changed or skipped.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 12) {
+                        Picker("Starting stage", selection: Binding<Int>(
+                            get: { settings.stageSelected },
+                            set: { t in
+                                store.data.settings.stageCleared = StageRules.previous(of: t)
+                                store.data.settings.stageSelected = t
+                            }
+                        )) {
+                            ForEach(StageRules.targets, id: \.self) { t in
+                                Text("\(t) WPM").tag(t)
+                            }
+                        }
+                        .frame(width: 240)
+                        Text("Choose where you start. You can choose only once: after your first stage lesson it is locked, and you move up only by passing each stage.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 HStack(spacing: 24) {

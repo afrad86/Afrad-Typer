@@ -50,6 +50,7 @@ final class Store: ObservableObject {
         if data.passages.isEmpty {
             data.passages = Starter.passages
         }
+        repairStages()
         if syncing {
             NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.mergeFromDisk()
@@ -149,6 +150,7 @@ final class Store: ObservableObject {
             merging = true
             data = d
             merging = false
+            repairStages()
         }
         return changed
     }
@@ -287,6 +289,31 @@ final class Store: ObservableObject {
     static func dayKey(_ d: Date = Date()) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// True once any advanced-stage lesson has been done. From then on the starting stage is locked.
+    var stageStarted: Bool {
+        data.history.contains { $0.mode == PracticeMode.stages.rawValue && $0.detail.hasPrefix("Stage ") }
+    }
+
+    /// Stage progress is derived from your lessons: you start at the first stage you practised, and each stage counts as
+    /// cleared only if your own lessons at it met the rule, in order. This undoes any stage that was marked cleared without passing.
+    func repairStages() {
+        var byStage: [Int: [Bool]] = [:]
+        for r in data.history where r.mode == PracticeMode.stages.rawValue && r.detail.hasPrefix("Stage ") {
+            let parts = r.detail.split(separator: " ")
+            guard parts.count > 1, let t = Int(parts[1]) else { continue }
+            byStage[t, default: []].append(r.wpm >= Double(t) && r.accuracy >= data.settings.stageAccuracy(for: t))
+        }
+        guard let start = byStage.keys.min() else { return }
+        var cleared = StageRules.previous(of: start)
+        for t in StageRules.targets where t >= start {
+            guard let outs = byStage[t], StageDayReport.everCleared(outs, size: max(1, data.settings.stageMinLessons)) else { break }
+            cleared = t
+        }
+        let frontier = StageRules.next(after: cleared) ?? (StageRules.targets.last ?? 110)
+        if data.settings.stageCleared != cleared { data.settings.stageCleared = cleared }
+        if data.settings.stageSelected > frontier { data.settings.stageSelected = frontier }
     }
 
     /// Only lessons done inside the Stages track count. Your latest N lessons at this stage are judged.

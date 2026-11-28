@@ -276,6 +276,17 @@ struct StageDayReport {
         return p
     }
 
+    /// True if, at some point while these lessons were typed (oldest first), the stage was clear.
+    static func everCleared(_ outcomes: [Bool], size: Int) -> Bool {
+        var p: [Bool] = []
+        for o in outcomes {
+            if p.count >= size, o, let i = p.firstIndex(of: false) { p.remove(at: i) }
+            p.append(o)
+            if p.count >= size && p.filter({ $0 }).count >= Int((Double(p.count) * StageRules.passFraction).rounded(.up)) { return true }
+        }
+        return false
+    }
+
     /// The fewest further lessons that would clear the stage, if every one of them passes (nil if it cannot be worked out).
     var fastestRoute: Int? {
         for k in 0...(outcomes.count + max(minLessons, 1) * 2) {
