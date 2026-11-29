@@ -182,6 +182,12 @@ if __name__ == "__main__":
     if not books:
         sys.exit("No books were downloaded. Check your internet connection and try again.")
     os.makedirs(os.path.join(ROOT, "Resources"), exist_ok=True)
+    # Also add the practice paragraphs written by hand (tools/practice_paragraphs.json), if that file is there.
+    extra_path = os.path.join(ROOT, "tools", "practice_paragraphs.json")
+    if os.path.exists(extra_path):
+        with open(extra_path, encoding="utf-8") as f:
+            extra = json.load(f)
+        books = [b for b in books if b["id"] != extra["id"]] + [extra]
     with open(os.path.join(ROOT, "Resources", "books.json"), "w", encoding="utf-8") as f:
         json.dump(books, f, ensure_ascii=True, indent=1)
     with open(os.path.join(ROOT, "windows-web", "books.js"), "w", encoding="utf-8") as f:

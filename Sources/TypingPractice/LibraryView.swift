@@ -80,7 +80,7 @@ struct LibraryView: View {
 
     private var storiesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Stories").font(.headline)
+            Text("Stories and paragraphs").font(.headline)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                 ForEach(Books.all) { b in
                     let open = ui.openBook == b.id

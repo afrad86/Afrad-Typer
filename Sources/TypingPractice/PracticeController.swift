@@ -148,6 +148,7 @@ final class PracticeController: ObservableObject {
     /// In a stage qualifier the pace caret always shows the stage speed.
     private var effectivePace: Int {
         if isWarmup { return warmupPace }
+        if currentMode == .passages { return 0 }   // no moving pace caret while reading and typing passages, stories and paragraphs
         return currentMode == .stages && !isReplay ? store.data.settings.stageSelected : store.data.settings.paceWPM
     }
 

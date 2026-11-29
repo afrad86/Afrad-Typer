@@ -39,7 +39,8 @@ function newSession(opts) {
   const s = S_(), mode = currentMode();
   const t = {
     mode, text: '', label: '', info: '', detail: '', key: null, idx: 0, count: 0, flags: null, timeLimit: 0,
-    warm: false, replay: !!opts.replayWords, replayWords: opts.replayWords || null, pace: s.paceWPM || 0, stage: 0,
+    warm: false, replay: !!opts.replayWords, replayWords: opts.replayWords || null, pace: mode === 'passages' ? 0 : (s.paceWPM || 0), stage: 0,   // no moving pace marker in passages, stories and paragraphs
+   
     pos: 0, started: false, startT: 0, pausedAt: 0, lastKeyAt: 0, states: [], ks: {}, ps: {}, ws: {}, intervals: [],
     correctKeys: 0, totalKeys: 0, correctCount: 0, boostKeys: 0, boostCorrect: 0, lastT: 0, prev: null,
     curWord: -1, curSum: 0, curCount: 0, curErr: false, wordMiss: {}, result: null, mask: []
@@ -728,7 +729,7 @@ function renderLibrary(p) {
   const row = x => '<div class="lib' + (x.id === s.selectedPassage ? ' on' : '') + '"><div><b>' + esc(x.title) + '</b><div class="muted">' + esc(x.text.slice(0, 140)) + '\u2026</div></div><div><button data-lib="use" data-id="' + x.id + '">' + (x.id === s.selectedPassage ? 'Selected' : 'Use') + '</button>' + (x.builtin ? '' : ' <button class="danger" data-lib="del" data-id="' + x.id + '">Delete</button>') + '</div></div>';
   let h = '<h2>Library</h2><p class="muted">Pick a story or passage to practise in the Passages mode, or add your own text.</p>';
   if (books.length) {
-    h += '<div class="sec">Stories</div><div class="shelf">' + books.map(b => '<div class="book' + (libBook === b.id ? ' open' : '') + '" data-book="' + b.id + '"><b>' + esc(b.title) + '</b><span class="au">' + esc(b.author) + '</span><div class="meta"><span class="lvl">' + esc(b.level) + '</span><span>' + b.parts.length + ' parts</span></div></div>').join('') + '</div>';
+    h += '<div class="sec">Stories and paragraphs</div><div class="shelf">' + books.map(b => '<div class="book' + (libBook === b.id ? ' open' : '') + '" data-book="' + b.id + '"><b>' + esc(b.title) + '</b><span class="au">' + esc(b.author) + '</span><div class="meta"><span class="lvl">' + esc(b.level) + '</span><span>' + b.parts.length + ' parts</span></div></div>').join('') + '</div>';
     const ob = books.find(b => b.id === libBook);
     if (ob) h += '<div class="sec">' + esc(ob.title) + '</div><div class="parts">' + ob.parts.map((q, i) => { const id = 'book:' + ob.id + ':' + i; return '<div class="part' + (id === s.selectedPassage ? ' sel' : '') + '"><span class="n">' + (i + 1) + '</span><span class="tt">' + esc(q.title) + '</span><span class="w">' + words(q.text) + ' words</span><button data-lib="use" data-id="' + id + '">' + (id === s.selectedPassage ? 'Selected' : 'Use') + '</button></div>'; }).join('') + '</div>';
   }
